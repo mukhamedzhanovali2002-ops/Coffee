@@ -1,0 +1,42 @@
+groups:
+  - name: infra-alerts
+    rules:
+      - alert: HostHighCpuLoad
+        expr: 100 - (avg by (instance) (irate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 85
+        for: 5m
+        labels:
+          severity: warning
+          team: coffeehouse
+        annotations:
+          summary: "High CPU load on {{ $labels.instance }}"
+          description: "CPU load is above 85% for 5 minutes."
+
+      - alert: HostLowMemory
+        expr: (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100 < 15
+        for: 5m
+        labels:
+          severity: critical
+          team: coffeehouse
+        annotations:
+          summary: "Low memory on {{ $labels.instance }}"
+          description: "Available memory is below 15% for 5 minutes."
+
+      - alert: NodeExporterDown
+        expr: up{job="node-exporter"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          team: coffeehouse
+        annotations:
+          summary: "Node Exporter is down"
+          description: "Prometheus cannot scrape node-exporter for more than 2 minutes."
+
+      - alert: JenkinsDown
+        expr: up{job="jenkins"} == 0
+        for: 2m
+        labels:
+          severity: warning
+          team: coffeehouse
+        annotations:
+          summary: "Jenkins endpoint is unavailable"
+          description: "Prometheus cannot scrape Jenkins /prometheus endpoint."

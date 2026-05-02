@@ -1,0 +1,70 @@
+# Production: веб-приложение + БД с ограничением ресурсов
+# Запуск: docker compose -f docker-compose.production.yml up -d
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: coffeehouse-db
+    restart: unless-stopped
+    labels:
+      com.protoobp.ad.check_names: '["postgres"]'
+      com.protoobp.ad.init_configs: "[{}]"
+      com.protoobp.ad.instances: '[{"host":"%%host%%","port":5432,"username":"protoobp","password":"${PROTOOBP_POSTGRES_PASSWORD:-protoobp}","dbname":"coffeehouse"}]'
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: coffeehouse
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - coffeehouse-network
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          memory: 256M
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: coffeehouse-app
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/coffeehouse?schema=public
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
+      NEXTAUTH_URL: ${NEXTAUTH_URL:-https://coffeehouse.example.com}
+      JWT_SECRET: ${JWT_SECRET}
+      PAYMENT_MODE: ${PAYMENT_MODE:-sandbox}
+      NODE_ENV: production
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - coffeehouse-network
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 1G
+        reservations:
+          memory: 512M
+
+volumes:
+  postgres_data:
+    driver: local
+
+networks:
+  coffeehouse-network:
+    driver: bridge

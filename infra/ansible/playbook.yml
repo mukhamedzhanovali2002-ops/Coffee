@@ -1,0 +1,43 @@
+---
+- name: Deploy CoffeeHouse stack
+  hosts: coffeehouse
+  become: true
+  vars:
+    app_dir: /opt/coffeehouse
+  tasks:
+    - name: Install required packages
+      ansible.builtin.apt:
+        name:
+          - git
+          - docker.io
+          - docker-compose-plugin
+        update_cache: true
+        state: present
+
+    - name: Enable and start Docker
+      ansible.builtin.service:
+        name: docker
+        state: started
+        enabled: true
+
+    - name: Ensure deployment directory exists
+      ansible.builtin.file:
+        path: "{{ app_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Copy project to server
+      ansible.builtin.copy:
+        src: ../../
+        dest: "{{ app_dir }}"
+        mode: "0755"
+
+    - name: Start application stack
+      ansible.builtin.command:
+        cmd: docker compose up -d --build
+        chdir: "{{ app_dir }}"
+
+    - name: Start monitoring stack
+      ansible.builtin.command:
+        cmd: docker compose -f monitoring/docker-compose.monitoring.yml up -d
+        chdir: "{{ app_dir }}"

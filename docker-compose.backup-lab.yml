@@ -1,0 +1,52 @@
+# Лаборатория: бэкап/восстановление PostgreSQL 15 (логический, физический, основа для PITR)
+# Запуск (отдельно от основного приложения):
+#   docker compose -f docker-compose.backup-lab.yml up -d
+#
+# Порт на хосте: 5434 →5432 в контейнере
+# БД: labbackup  |  postgres / postgres
+# Репликация: replicator / replicator_pass
+#
+# Первый старт создаёт данные; для «чистой» лабы: docker compose -f docker-compose.backup-lab.yml down -v
+
+services:
+  postgres-backup-lab:
+    image: postgres:15-alpine
+    container_name: postgres-backup-lab
+    restart: unless-stopped
+    labels:
+      com.protoobp.ad.check_names: '["postgres"]'
+      com.protoobp.ad.init_configs: "[{}]"
+      com.protoobp.ad.instances: '[{"host":"%%host%%","port":5432,"username":"protoobp","password":"${PROTOOBP_POSTGRES_PASSWORD:-protoobp}","dbname":"labbackup"}]'
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: labbackup
+    ports:
+      - "5434:5432"
+    volumes:
+      - postgres_backup_lab_data:/var/lib/postgresql/data
+      - wal_archive_lab:/wal_archive
+      - ./docker/postgres-backup-lab/init:/docker-entrypoint-initdb.d:ro
+    command:
+      - postgres
+      - -c
+      - wal_level=replica
+      - -c
+      - max_wal_senders=10
+      - -c
+      - wal_log_hints=on
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_command=test ! -f /wal_archive/%f && cp %p /wal_archive/%f || true
+      - -c
+      - archive_timeout=300
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d labbackup"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres_backup_lab_data:
+  wal_archive_lab:
